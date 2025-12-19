@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kenya OTP Verification</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: linear-gradient(to right, #4facfe, #00f2fe);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .container {
+            background: white;
+            padding: 2rem 3rem;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+            transition: all 0.5s ease;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 1rem;
+        }
+
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            font-size: 16px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(to right, #43e97b, #38f9d7);
+            border: none;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        button:hover:not(:disabled) {
+            opacity: 0.9;
+        }
+
+        .spinner {
+            display: none;
+            margin: 10px auto;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #4facfe;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg);}
+            100% { transform: rotate(360deg);}
+        }
+
+        .message {
+            margin: 10px 0;
+            font-weight: bold;
+        }
+
+        .success {
+            color: green;
+        }
+
+        .error {
+            color: red;
+        }
+
+        .countdown {
+            color: #333;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        /* Dashboard */
+        #dashboard {
+            display: none;
+            text-align: center;
+        }
+
+        #dashboard h2 {
+            color: #4facfe;
+            margin-bottom: 1rem;
+        }
+
+        #dashboard p {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="otp-container">
+        <h1>Kenya OTP Verification</h1>
+
+        <!-- Request OTP -->
+        <div id="request-section">
+            <input type="text" id="phone" placeholder="Enter your phone number (2547XXXXXXXX)" maxlength="12">
+            <button id="request-btn">Request OTP</button>
+            <div class="spinner" id="request-spinner"></div>
+            <div class="message" id="request-message"></div>
+        </div>
+
+        <!-- Verify OTP -->
+        <div id="verify-section" style="display:none;">
+            <div class="countdown" id="otp-countdown"></div>
+            <input type="number" id="otp" placeholder="Enter OTP">
+            <button id="verify-btn">Verify OTP</button>
+            <div class="spinner" id="verify-spinner"></div>
+            <div class="message" id="verify-message"></div>
+        </div>
+
+        <!-- Dashboard after success -->
+        <div id="dashboard">
+            <h2>Welcome!</h2>
+            <p>OTP Verified Successfully. You have access to your dashboard.</p>
+            <p>Enjoy your services!</p>
+        </div>
+    </div>
+
+    <script>
+        const requestBtn = document.getElementById('request-btn');
+        const verifyBtn = document.getElementById('verify-btn');
+        const phoneInput = document.getElementById('phone');
+        const otpInput = document.getElementById('otp');
+
+        const requestMessage = document.getElementById('request-message');
+        const verifyMessage = document.getElementById('verify-message');
+
+        const requestSpinner = document.getElementById('request-spinner');
+        const verifySpinner = document.getElementById('verify-spinner');
+
+        const requestSection = document.getElementById('request-section');
+        const verifySection = document.getElementById('verify-section');
+        const otpCountdown = document.getElementById('otp-countdown');
+        const dashboard = document.getElementById('dashboard');
+
+        let currentPinId = null;
+        let countdownTimer = null;
+        const OTP_VALIDITY_SECONDS = 300; // 5 minutes
+
+        // -------------------- Helper functions --------------------
+        function startCountdown(seconds) {
+            clearInterval(countdownTimer);
+            let remaining = seconds;
+            otpCountdown.textContent = `OTP expires in ${remaining} seconds`;
+            countdownTimer = setInterval(() => {
+                remaining--;
+                otpCountdown.textContent = `OTP expires in ${remaining} seconds`;
+                if (remaining <= 0) {
+                    clearInterval(countdownTimer);
+                    otpCountdown.textContent = "OTP expired. Request a new one.";
+                    verifyBtn.disabled = true;
+                }
+            }, 1000);
+        }
+
+        function hideMessage(element, delay = 5000) {
+            setTimeout(() => {
+                element.textContent = "";
+            }, delay);
+        }
+
+        // -------------------- Request OTP --------------------
+        requestBtn.addEventListener('click', async () => {
+            const phone = phoneInput.value.trim();
+
+            if (!/^2547\d{8}$/.test(phone)) {
+                requestMessage.textContent = "Invalid Kenyan phone number.";
+                requestMessage.className = "message error";
+                hideMessage(requestMessage);
+                return;
+            }
+
+            requestSpinner.style.display = "block";
+            requestMessage.textContent = "";
+            requestBtn.disabled = true;
+
+            try {
+                const response = await fetch("https://beembackend.onrender.com/request-otp", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ phone })
+                });
+
+                const data = await response.json();
+                requestSpinner.style.display = "none";
+                requestBtn.disabled = false;
+
+                if (data.data && data.data.pinId) {
+                    currentPinId = data.data.pinId;
+                    requestMessage.textContent = "OTP sent successfully!";
+                    requestMessage.className = "message success";
+                    hideMessage(requestMessage);
+
+                    // Show verification section and start countdown
+                    verifySection.style.display = "block";
+                    verifyBtn.disabled = false;
+                    startCountdown(OTP_VALIDITY_SECONDS);
+                } else {
+                    requestMessage.textContent = data.message?.message || "Failed to send OTP";
+                    requestMessage.className = "message error";
+                    hideMessage(requestMessage);
+                }
+            } catch (err) {
+                requestSpinner.style.display = "none";
+                requestBtn.disabled = false;
+                requestMessage.textContent = "Error requesting OTP";
+                requestMessage.className = "message error";
+                hideMessage(requestMessage);
+                console.error(err);
+            }
+        });
+
+        // -------------------- Verify OTP --------------------
+        verifyBtn.addEventListener('click', async () => {
+            const otp = otpInput.value.trim();
+            if (!otp || !currentPinId) {
+                verifyMessage.textContent = "Please enter OTP.";
+                verifyMessage.className = "message error";
+                hideMessage(verifyMessage);
+                return;
+            }
+
+            verifySpinner.style.display = "block";
+            verifyMessage.textContent = "";
+
+            try {
+                const response = await fetch("https://beembackend.onrender.com/verify-otp", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ pinId: currentPinId, pin: otp })
+                });
+
+                const data = await response.json();
+                verifySpinner.style.display = "none";
+
+                const code = data.data?.message?.code;
+                const message = data.data?.message?.message;
+
+                if (code === 117) {
+                    verifyMessage.textContent = "OTP Verified Successfully!";
+                    verifyMessage.className = "message success";
+                    hideMessage(verifyMessage, 3000);
+
+                    // Show dashboard
+                    requestSection.style.display = "none";
+                    verifySection.style.display = "none";
+                    dashboard.style.display = "block";
+
+                    clearInterval(countdownTimer);
+                } else {
+                    verifyMessage.textContent = message || "OTP verification failed";
+                    verifyMessage.className = "message error";
+                    hideMessage(verifyMessage);
+                }
+            } catch (err) {
+                verifySpinner.style.display = "none";
+                verifyMessage.textContent = "Error verifying OTP";
+                verifyMessage.className = "message error";
+                hideMessage(verifyMessage);
+                console.error(err);
+            }
+        });
+    </script>
+</body>
+</html>
